@@ -1,0 +1,15 @@
+docker build -t dementia-calendar-fetcher:latest .
+
+
+
+-----
+To refresh remote calendar
+-----
+
+Connect to tailscale
+
+ssh sandra@100.111.162.16
+
+password: blewitt
+
+~/refresh-calendar.sh

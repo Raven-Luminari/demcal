@@ -1,0 +1,258 @@
+
+Docker Build command
+====================
+Run the following then refresh the browser:
+
+
+cd /mnt/user/appdata/dementia-calendar
+docker build -t dementia-calendar-fetcher:latest .
+
+
+
+
+Dementia Calendar Display – Technical Notes
+===========================================
+
+To Do List
+==========
+Atomic JSON writes
+Write to a temp file and atomically rename to events.json to avoid partial/corrupt reads.
+
+Stale-data detection
+Track last successful fetch time and define a “freshness” threshold (e.g. 5 minutes).
+Mark data as stale if the file age exceeds that threshold.
+
+Small status indicator
+Add a tiny green/amber/red status dot (with accessible labelling) to reflect:
+
+Green: data fresh and fetch OK
+Amber: data stale
+Red: fetch failing / disconnected
+
+Logging and health monitoring
+Add basic logging around the Docker fetcher and wrapper script (success/failure, timestamps).
+
+Optionally, expose a simple “health” endpoint or log summary for quick diagnostics.
+
+
+
+
+Overview
+--------
+This system provides a dementia-friendly “day clock” and calendar display at https://demcal.hideme.uk/.
+It shows:
+- A large, high-contrast clock with day and time-of-day (e.g. “It is Saturday morning / 12:03 am”).
+- A prominent “Today is” panel with today’s weekday, date and month.
+- A list of today’s appointments and the next few days’ events.
+
+The design is intentionally simple, high-contrast and low-clutter to support orientation for someone living with dementia.
+
+High-level architecture
+-----------------------
+The solution has two main parts:
+
+1. Front-end display
+   - A static HTML/CSS/JavaScript page served from demcal.hideme.uk.
+   - Renders the clock, “Today is …” panel, and events for today and the next 6 days.
+   - Periodically polls a local JSON file (events.json) for updated events.
+
+2. Back-end event fetcher
+   - A Dockerised script (dementia-calendar-fetcher:latest) that fetches calendar data
+     and writes it into /mnt/user/appdata/dementia-calendar/events.json.
+   - A wrapper script (dementia-calendar-refresh) scheduled from cron to run the
+     Docker container twice every minute (immediately and after 30 seconds).
+
+Data flow
+---------
+1. The dementia-calendar-fetcher Docker container runs.
+2. It reads configuration from /mnt/user/appdata/dementia-calendar (e.g. credentials,
+   calendar source) and fetches upcoming events.
+3. It writes a normalised JSON payload to:
+   /mnt/user/appdata/dementia-calendar/events.json
+4. The web server exposes this JSON file so the front-end can request it.
+5. The front-end JavaScript fetches events.json every 30 seconds and updates the
+   on-screen list of events.
+
+Front-end behaviour
+-------------------
+Clock and orientation
+~~~~~~~~~~~~~~~~~~~~
+- The clock is rendered in two lines, centred at the top of the page:
+  - Line 1: “It is Saturday morning” (weekday + time-of-day segment).
+  - Line 2: “12:03 am” (12‑hour format with am/pm).
+- Time is updated every second using JavaScript setInterval.
+- The colon between hours and minutes is rendered as a separate span.
+
+Today panel and events
+~~~~~~~~~~~~~~~~~~~~~
+- The main content area is split into:
+  - A dominant “Today is …” card.
+  - A list of future days beneath/after it.
+- The Today card:
+  - Uses a white background, thicker padding and a subtle shadow so it visually
+    dominates the page.
+  - Shows:
+    - A label: “Today is”.
+    - The full date in title case, e.g. “Saturday 16 May”.
+  - Lists today’s events with large, readable text.
+- Each event row may contain:
+  - Time (if not all-day), formatted as 12‑hour clock with am/pm.
+  - Title.
+  - Location.
+- All‑day events omit the time field entirely instead of showing “All day”.
+- If there are no events on a given day, the card shows:
+  - “Nothing planned”.
+
+Future days
+~~~~~~~~~~
+- The next 6 days are shown as separate cards.
+- They are visually “faded into the background” by:
+  - Slightly lighter background colour and border.
+  - Smaller text.
+  - Less prominent shadows.
+- This keeps focus on Today while still showing upcoming appointments.
+
+JavaScript refresh logic
+~~~~~~~~~~~~~~~~~~~~~~~
+- The script defines:
+  - REFRESH_MS = 30 * 1000 (30 seconds).
+- On page load it:
+  - Renders an empty 7‑day structure starting from today.
+  - Immediately fetches events.json.
+  - Starts two intervals:
+    - A 1‑second interval to update the clock.
+    - A 30‑second interval to refetch events.
+- Fetching events:
+  - Uses fetch("./events.json?t=" + Date.now(), { cache: "no-store" }).
+  - The ?t= timestamp query parameter is used to bypass browser/proxy caching.
+  - On success, events are normalised and grouped by date.
+  - On failure, the script falls back to showing empty days and displays
+    a “Calendar unavailable” status message.
+
+Back-end scheduling
+-------------------
+Original schedule
+~~~~~~~~~~~~~~~~
+- Initially, the Docker fetcher was run from cron every 5 minutes using:
+
+  */5 * * * * /mnt/user/appdata/dementia-calendar/dementia-calendar-refresh
+
+- This meant events.json was only updated every 5 minutes.
+
+Need for 30‑second freshness
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+- The front-end can poll as often as needed, but it can only display updates that
+  have already been written to events.json.
+- To see new or changed events within ~30 seconds, the back-end fetch job also
+  needs to run on a 30‑second cadence.
+
+Cron limitation
+~~~~~~~~~~~~~~
+- Standard cron only supports per‑minute resolution and cannot natively run
+  “every 30 seconds”.
+
+Wrapper script approach
+~~~~~~~~~~~~~~~~~~~~~~
+- To achieve an effective 30‑second schedule while keeping cron, a wrapper script
+  is used that runs the container twice per minute.
+
+- Script file: dementia-calendar-refresh
+
+  #!/bin/bash
+  docker run --rm     -v /mnt/user/appdata/dementia-calendar:/app     dementia-calendar-fetcher:latest
+
+  sleep 30
+
+  docker run --rm     -v /mnt/user/appdata/dementia-calendar:/app     dementia-calendar-fetcher:latest
+
+- Make the script executable:
+
+  chmod +x /mnt/user/appdata/dementia-calendar/dementia-calendar-refresh
+
+- Cron entry:
+
+  * * * * * /mnt/user/appdata/dementia-calendar/dementia-calendar-refresh
+
+- Behaviour:
+  - At the start of each minute cron launches dementia-calendar-refresh.
+  - The script:
+    - Runs the Docker container immediately (update #1).
+    - Sleeps for 30 seconds.
+    - Runs the Docker container again (update #2).
+  - Result: events.json is refreshed roughly every 30 seconds without needing
+    non‑standard cron extensions.
+
+Docker container
+----------------
+- Image: dementia-calendar-fetcher:latest
+- Invocation (from the wrapper script):
+
+  docker run --rm     -v /mnt/user/appdata/dementia-calendar:/app     dementia-calendar-fetcher:latest
+
+- Key points:
+  - --rm ensures containers are removed after they exit, so there is no buildup
+    of stopped containers.
+  - The volume mount binds the host path /mnt/user/appdata/dementia-calendar into
+    /app inside the container so that events.json is written to the persistent
+    host directory.
+  - The container is expected to:
+    - Fetch events from the configured calendar source.
+    - Transform them into the simplified JSON format used by the front-end.
+    - Overwrite /app/events.json on each run.
+
+Processes expected to be running
+--------------------------------
+On the host system
+~~~~~~~~~~~~~~~~~
+- Cron daemon
+  - Runs the dementia-calendar-refresh script once per minute.
+
+- dementia-calendar-refresh (short‑lived)
+  - Invoked by cron.
+  - For each run:
+    - Starts a dementia-calendar-fetcher:latest container.
+    - Sleeps for 30 seconds.
+    - Starts a second dementia-calendar-fetcher:latest container.
+  - Exits after both runs complete.
+
+- Docker containers (short‑lived)
+  - dementia-calendar-fetcher:latest
+    - Starts, fetches events, writes events.json, exits.
+
+In the browser
+~~~~~~~~~~~~~
+- JavaScript intervals:
+  - Clock interval: setInterval(updateClock, 1000)
+    - Updates the “It is …” and time display once per second.
+  - Event refresh interval: setInterval(refreshCalendar, REFRESH_MS)
+    - With REFRESH_MS set to 30 * 1000, fetches events.json every 30 seconds.
+
+How it all fits together
+------------------------
+- Every minute, cron runs dementia-calendar-refresh.
+- The script runs the Docker fetcher immediately and again 30 seconds later.
+- Each fetch updates events.json with any new or changed events.
+- The web page at https://demcal.hideme.uk/ polls events.json every 30 seconds.
+- Within at most 30 seconds of a change being available to the fetcher, the
+  new events appear on the display.
+- The clock and “Today is …” information are always current because they are
+  driven directly from the browser’s local time.
+
+Operational notes
+-----------------
+- If the display stops updating events:
+  - Check that dementia-calendar-refresh is still present and executable.
+  - Check that cron contains the * * * * * entry.
+  - Check Docker logs for dementia-calendar-fetcher:latest runs.
+  - Verify that /mnt/user/appdata/dementia-calendar/events.json is being
+    updated (file timestamp).
+
+- If the clock is wrong:
+  - Check the system time on the device running the browser, since the clock
+    uses local browser time rather than server time.
+
+- If changes to events.json are visible on disk but not on screen:
+  - Confirm the REFRESH_MS value is 30 * 1000 in the front-end script.
+  - Ensure any reverse proxy or CDN in front of demcal.hideme.uk is not
+    aggressively caching events.json (the ?t= cache‑busting parameter should
+    normally prevent this).

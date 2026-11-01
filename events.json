@@ -1,0 +1,78 @@
+{
+  "generated": "2026-11-01T13:25:02.516997+00:00",
+  "days": 7,
+  "events": [
+    {
+      "date": "2026-11-02",
+      "allDay": false,
+      "time": "1:00 pm",
+      "sortTime": 780,
+      "title": "Helping hands - Mia",
+      "location": ""
+    },
+    {
+      "date": "2026-11-04",
+      "allDay": false,
+      "time": "8:00 am",
+      "sortTime": 480,
+      "title": "Slimmers World",
+      "location": "Check Penny will give you a lift"
+    },
+    {
+      "date": "2026-11-04",
+      "allDay": false,
+      "time": "4:00 pm",
+      "sortTime": 960,
+      "title": "Soak Feet",
+      "location": ""
+    },
+    {
+      "date": "2026-11-04",
+      "allDay": false,
+      "time": "5:00 pm",
+      "sortTime": 1020,
+      "title": "Apply foot moisturiser",
+      "location": ""
+    },
+    {
+      "date": "2026-11-05",
+      "allDay": true,
+      "time": "All day",
+      "sortTime": -1,
+      "title": "Put out Blue Bin",
+      "location": ""
+    },
+    {
+      "date": "2026-11-05",
+      "allDay": true,
+      "time": "All day",
+      "sortTime": -1,
+      "title": "Put out Green Bin",
+      "location": ""
+    },
+    {
+      "date": "2026-11-05",
+      "allDay": false,
+      "time": "2:00 pm",
+      "sortTime": 840,
+      "title": "Helping Hands - Kerie",
+      "location": "Help shopping, wash/shower, food, medication, garden, etc."
+    },
+    {
+      "date": "2026-11-06",
+      "allDay": false,
+      "time": "6:00 am",
+      "sortTime": 360,
+      "title": "Blue Bin Collection",
+      "location": ""
+    },
+    {
+      "date": "2026-11-06",
+      "allDay": false,
+      "time": "6:00 am",
+      "sortTime": 360,
+      "title": "Green Bin Collection",
+      "location": ""
+    }
+  ]
+}
